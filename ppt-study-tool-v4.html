@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课件助手</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F5F2EC; --bg2: #EDEAE2; --card: #FDFBF7;
+    --ink: #1A1712; --ink2: #5C5748; --ink3: #9C9484;
+    --accent: #C4622D; --border: #D8D3C8; --border2: #C4BDB0;
+    --green: #3A6B4A; --green-bg: #EBF3ED;
+    --red: #8B2E2E; --red-bg: #F5EBEB;
+    --blue: #2D6A8C; --blue-bg: #E8F0F7;
+  }
+  body { font-family: 'PingFang SC','Microsoft YaHei',sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; }
+  header { background: var(--ink); color: var(--bg); padding: 1.25rem 2rem; border-bottom: 3px solid var(--accent); display: flex; align-items: baseline; gap: 1rem; }
+  header h1 { font-size: 1.3rem; font-weight: 600; }
+  header span { font-size: 0.78rem; color: var(--ink3); }
+  .main { max-width: 860px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  .upload-zone { border: 2px dashed var(--border2); border-radius: 8px; padding: 2.5rem; text-align: center; background: var(--card); cursor: pointer; transition: all 0.2s; position: relative; }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: #FDF8F4; }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 2.8rem; margin-bottom: 0.75rem; }
+  .upload-zone p { color: var(--ink2); font-size: 0.95rem; line-height: 1.7; }
+  .upload-zone strong { color: var(--ink); }
+  .formats { display: inline-flex; gap: 0.4rem; margin-top: 0.6rem; flex-wrap: wrap; justify-content: center; }
+  .fmt-tag { background: var(--bg2); border: 1px solid var(--border); border-radius: 3px; padding: 2px 8px; font-size: 0.75rem; color: var(--ink2); font-family: monospace; }
+
+  .file-preview { background: var(--green-bg); border: 1px solid #B8D8C2; border-radius: 5px; padding: 0.7rem 1rem; font-size: 0.85rem; color: var(--green); margin: 1rem 0 0; display: none; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .file-preview.show { display: flex; }
+  .remove-file { background: transparent; border: none; color: var(--green); cursor: pointer; font-size: 1rem; padding: 0; font-family: inherit; font-weight: 600; }
+
+  .progress-bar { background: var(--bg2); border-radius: 3px; height: 4px; margin-top: 0.75rem; overflow: hidden; display: none; }
+  .progress-bar.show { display: block; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; width: 0%; }
+
+  .extract-preview { background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; padding: 0.75rem 1rem; font-size: 0.82rem; color: var(--ink2); margin-top: 0.75rem; max-height: 80px; overflow: hidden; line-height: 1.6; display: none; position: relative; }
+  .extract-preview.show { display: block; }
+  .extract-preview::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 24px; background: linear-gradient(transparent, var(--bg2)); }
+
+  .or-divider { display: flex; align-items: center; gap: 1rem; margin: 1.5rem 0; color: var(--ink3); font-size: 0.82rem; letter-spacing: 0.05em; }
+  .or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  textarea { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 0.9rem 1.1rem; font-family: inherit; font-size: 0.9rem; color: var(--ink); resize: vertical; min-height: 140px; line-height: 1.75; outline: none; transition: border-color 0.2s; }
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--ink3); }
+
+  button { font-family: inherit; cursor: pointer; border: none; border-radius: 4px; padding: 0.7rem 1.6rem; font-size: 0.9rem; font-weight: 600; transition: all 0.15s; }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover:not(:disabled) { background: #A85226; transform: translateY(-1px); }
+  .btn-primary:disabled { background: var(--ink3); cursor: not-allowed; transform: none; }
+  .btn-secondary { background: transparent; color: var(--ink2); border: 1px solid var(--border2); }
+  .btn-secondary:hover { background: var(--bg2); }
+  .btn-row { display: flex; gap: 0.75rem; margin-top: 1.1rem; flex-wrap: wrap; }
+
+  .loading { display: none; align-items: center; gap: 0.75rem; padding: 1rem 0; color: var(--ink2); font-size: 0.9rem; }
+  .loading.show { display: flex; }
+  .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-box { background: var(--red-bg); border: 1px solid #D4A0A0; border-radius: 5px; padding: 0.9rem 1.1rem; color: var(--red); font-size: 0.88rem; margin-top: 0.75rem; display: none; }
+  .error-box.show { display: block; }
+
+  /* Results */
+  .results { display: none; margin-top: 1.5rem; }
+  .results.show { display: block; }
+  .tab-row { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 1.5rem; }
+  .tab-btn { background: transparent; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; padding: 0.6rem 1.25rem; font-size: 0.9rem; color: var(--ink3); font-weight: 400; cursor: pointer; font-family: inherit; transition: color 0.15s; border-radius: 0; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .section-label { font-size: 0.75rem; color: var(--ink3); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.6rem; }
+
+  /* 知识提炼 */
+  .notes-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 5px; padding: 1.5rem 1.75rem; line-height: 1.9; font-size: 0.93rem; white-space: pre-wrap; color: var(--ink); }
+
+  /* 考点标签 */
+  .keypoint-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
+  .keypoint-tag { background: var(--blue-bg); border: 1px solid #B8D4E8; color: var(--blue); font-size: 0.8rem; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+
+  /* 题目 */
+  .quiz-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem; }
+  .quiz-count { font-size: 0.85rem; color: var(--ink2); }
+  .score-bar { background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 0.9rem 1.25rem; display: flex; align-items: center; gap: 1.25rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+  .score-num { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+  .score-text { font-size: 0.85rem; color: var(--ink2); line-height: 1.6; }
+
+  .quiz-list { display: flex; flex-direction: column; gap: 1rem; }
+  .quiz-card { background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 1.25rem 1.5rem; }
+  .quiz-card-header { display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem; }
+  .q-num { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: white; font-size: 0.72rem; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 3px; flex-shrink: 0; margin-top: 1px; font-weight: 600; }
+  .q-category { font-size: 0.72rem; background: var(--blue-bg); color: var(--blue); padding: 2px 7px; border-radius: 3px; flex-shrink: 0; margin-top: 2px; }
+  .quiz-q { font-weight: 600; font-size: 0.93rem; line-height: 1.65; flex: 1; }
+  .options { display: flex; flex-direction: column; gap: 0.5rem; }
+  .option-btn { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.55rem 1rem; font-size: 0.88rem; color: var(--ink2); cursor: pointer; text-align: left; font-family: inherit; transition: all 0.15s; font-weight: 400; }
+  .option-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+  .option-btn.correct { background: var(--green-bg); border-color: #8CC4A0; color: var(--green); font-weight: 600; }
+  .option-btn.wrong { background: var(--red-bg); border-color: #D4A0A0; color: var(--red); }
+  .option-btn.show-correct { background: var(--green-bg); border-color: #8CC4A0; color: var(--green); }
+  .option-btn:disabled { cursor: default; }
+  .explanation { margin-top: 0.75rem; padding: 0.75rem 1rem; background: var(--bg2); border-radius: 4px; font-size: 0.85rem; color: var(--ink2); line-height: 1.6; display: none; }
+  .explanation.show { display: block; }
+
+  /* 答案汇总 */
+  .answer-sheet { background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 1.5rem; margin-top: 1.5rem; }
+  .answer-sheet h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 1rem; color: var(--ink); }
+  .answer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem; }
+  .answer-item { background: var(--bg2); border-radius: 4px; padding: 0.5rem 0.75rem; font-size: 0.83rem; color: var(--ink2); }
+  .answer-item b { color: var(--accent); }
+
+  .copy-btn { font-size: 0.82rem; padding: 0.45rem 1rem; background: var(--bg2); border: 1px solid var(--border); color: var(--ink2); border-radius: 4px; cursor: pointer; font-family: inherit; font-weight: 400; }
+  .copy-btn:hover { background: var(--border); }
+  .copy-btn.copied { background: var(--green-bg); color: var(--green); border-color: #8CC4A0; }
+  .result-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
+
+  @media (max-width: 600px) {
+    header { padding: 1rem 1.25rem; }
+    .main { padding: 1.25rem 1rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>课件助手</h1>
+  <span>PPT 精华提炼 · 智能出题</span>
+</header>
+
+<div class="main">
+  <div id="inputSection">
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".pptx,.txt,.docx,.pdf" />
+      <div class="upload-icon">📎</div>
+      <p><strong>点击或拖拽上传课件文件</strong></p>
+      <p style="font-size:0.85rem;margin-top:0.4rem;color:var(--ink3)">自动提取文字，无需手动复制</p>
+      <div class="formats">
+        <span class="fmt-tag">.pptx</span>
+        <span class="fmt-tag">.pdf</span>
+        <span class="fmt-tag">.docx</span>
+        <span class="fmt-tag">.txt</span>
+      </div>
+    </div>
+
+    <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="file-preview" id="filePreview">
+      <div style="display:flex;align-items:center;gap:0.5rem"><span>📄</span><span id="fileName"></span></div>
+      <button class="remove-file" onclick="removeFile()">✕</button>
+    </div>
+    <div class="extract-preview" id="extractPreview"></div>
+
+    <div class="or-divider">或者直接粘贴文字内容</div>
+    <textarea id="textInput" placeholder="把课件文字粘贴到这里……&#10;&#10;上传文件后，提取的内容会自动填入这里。"></textarea>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="analyzeBtn" onclick="startAnalyze()">开始分析</button>
+      <button class="btn-secondary" onclick="clearAll()">清空</button>
+    </div>
+    <div class="error-box" id="errorBox"></div>
+    <div class="loading" id="loading"><div class="spinner"></div><span id="loadingText">AI 正在分析，生成20道题需要约30秒……</span></div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="tab-row">
+      <button class="tab-btn active" onclick="switchTab('notes')">📋 知识提炼</button>
+      <button class="tab-btn" onclick="switchTab('quiz')">📝 练习题（20道）</button>
+      <button class="tab-btn" onclick="switchTab('answers')">📄 答案汇总</button>
+    </div>
+
+    <!-- 知识提炼 -->
+    <div class="tab-content active" id="tab-notes">
+      <div class="result-header">
+        <div class="section-label">核心知识点 & 关键考点</div>
+        <button class="copy-btn" onclick="copyText('notesContent', this)">复制</button>
+      </div>
+      <div class="section-label" style="margin-top:0.5rem">关键考点分布</div>
+      <div class="keypoint-list" id="keypointList"></div>
+      <div class="notes-card" id="notesContent"></div>
+    </div>
+
+    <!-- 练习题 -->
+    <div class="tab-content" id="tab-quiz">
+      <div id="scoreBar" style="display:none" class="score-bar">
+        <div class="score-num" id="scoreNum">0/0</div>
+        <div class="score-text" id="scoreDetail"></div>
+      </div>
+      <div class="quiz-header">
+        <div class="section-label" style="margin:0">共 20 道题，点击选项即时判题</div>
+        <div class="quiz-count" id="progressText">已答 0 / 20</div>
+      </div>
+      <div class="quiz-list" id="quizList"></div>
+    </div>
+
+    <!-- 答案汇总 -->
+    <div class="tab-content" id="tab-answers">
+      <div class="result-header">
+        <div class="section-label">完整答案 & 解析</div>
+        <button class="copy-btn" onclick="copyAnswers(this)">复制答案</button>
+      </div>
+      <div class="answer-sheet">
+        <h3>📌 答案速查表</h3>
+        <div class="answer-grid" id="answerGrid"></div>
+      </div>
+      <div style="margin-top:1.25rem;display:flex;flex-direction:column;gap:0.75rem" id="answerDetail"></div>
+    </div>
+
+    <div class="btn-row" style="margin-top:1.75rem">
+      <button class="btn-secondary" onclick="resetToInput()">← 重新输入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let quizData = [];
+let answered = 0;
+let correct = 0;
+
+// ─── 文件处理 ────────────────────────────────────────────
+const fileInput = document.getElementById('fileInput');
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+function setProgress(pct) {
+  document.getElementById('progressBar').classList.add('show');
+  document.getElementById('progressFill').style.width = pct + '%';
+  if (pct >= 100) setTimeout(() => document.getElementById('progressBar').classList.remove('show'), 600);
+}
+
+async function handleFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  document.getElementById('fileName').textContent = file.name + ' (' + (file.size/1024).toFixed(0) + ' KB)';
+  document.getElementById('filePreview').classList.add('show');
+  document.getElementById('errorBox').classList.remove('show');
+  setProgress(20);
+  try {
+    let text = '';
+    if (ext === 'txt') text = await readAsText(file);
+    else if (ext === 'pdf') text = await extractPdf(file);
+    else if (ext === 'docx') text = await extractDocx(file);
+    else if (ext === 'pptx') text = await extractPptx(file);
+    else throw new Error('不支持此格式，请上传 .pptx / .pdf / .docx / .txt');
+    setProgress(100);
+    if (!text || text.trim().length < 10) throw new Error('未能提取到文字，请确认不是纯图片 PPT');
+    document.getElementById('textInput').value = text.trim();
+    const p = document.getElementById('extractPreview');
+    p.textContent = '已提取预览：' + text.trim().substring(0, 180) + '……';
+    p.classList.add('show');
+  } catch(e) {
+    setProgress(0);
+    document.getElementById('progressBar').classList.remove('show');
+    const eb = document.getElementById('errorBox');
+    eb.textContent = e.message;
+    eb.classList.add('show');
+  }
+}
+
+function readAsText(file) {
+  return new Promise((res,rej) => { const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=()=>rej(new Error('读取失败')); r.readAsText(file,'UTF-8'); });
+}
+function readAsArrayBuffer(file) {
+  return new Promise((res,rej) => { const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=()=>rej(new Error('读取失败')); r.readAsArrayBuffer(file); });
+}
+
+async function extractPdf(file) {
+  setProgress(30);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const ab = await readAsArrayBuffer(file);
+  const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+  setProgress(50);
+  let allText = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const pageText = content.items.map(item => item.str).join(' ').trim();
+    if (pageText) allText += `【第${i}页】\n${pageText}\n\n`;
+    setProgress(50 + Math.round((i / pdf.numPages) * 45));
+  }
+  if (!allText.trim()) throw new Error('未能提取到文字，该 PDF 可能是扫描版图片，请尝试复制文字粘贴');
+  return allText;
+}
+
+async function extractPptx(file) {
+  setProgress(40);
+  const ab = await readAsArrayBuffer(file);
+  const zip = await JSZip.loadAsync(ab);
+  setProgress(60);
+  const slideFiles = Object.keys(zip.files)
+    .filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort((a,b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  if (!slideFiles.length) throw new Error('未找到幻灯片内容，请确认是标准 .pptx 文件');
+  let allText = '';
+  for (let i=0; i<slideFiles.length; i++) {
+    const xml = await zip.files[slideFiles[i]].async('string');
+    const t = parseSlideXml(xml);
+    if (t.trim()) allText += `【第${i+1}页】\n${t}\n\n`;
+    setProgress(60 + Math.round(i/slideFiles.length*35));
+  }
+  setProgress(100);
+  return allText;
+}
+
+function parseSlideXml(xml) {
+  const matches = xml.match(/<a:t[^>]*>([^<]*)<\/a:t>/g) || [];
+  const texts = matches.map(m => m.replace(/<[^>]+>/g,'').trim()).filter(t=>t.length>0);
+  return texts.filter((t,i) => i===0||t!==texts[i-1]).join(' ');
+}
+
+async function extractDocx(file) {
+  setProgress(40);
+  const ab = await readAsArrayBuffer(file);
+  const zip = await JSZip.loadAsync(ab);
+  setProgress(70);
+  if (!zip.files['word/document.xml']) throw new Error('无法读取 docx 内容');
+  const xml = await zip.files['word/document.xml'].async('string');
+  const paragraphs = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || [];
+  const lines = paragraphs.map(p => {
+    const texts = p.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || [];
+    return texts.map(t=>t.replace(/<[^>]+>/g,'')).join('');
+  }).filter(l=>l.trim());
+  setProgress(100);
+  return lines.join('\n');
+}
+
+function removeFile() {
+  fileInput.value='';
+  document.getElementById('filePreview').classList.remove('show');
+  document.getElementById('extractPreview').classList.remove('show');
+  document.getElementById('progressBar').classList.remove('show');
+  document.getElementById('textInput').value='';
+}
+
+// ─── 分析 ────────────────────────────────────────────────
+async function startAnalyze() {
+  const content = document.getElementById('textInput').value.trim();
+  const errorBox = document.getElementById('errorBox');
+  errorBox.classList.remove('show');
+  if (!content || content.length < 20) {
+    errorBox.textContent = '请先上传文件或粘贴课件内容';
+    errorBox.classList.add('show');
+    return;
+  }
+
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('loading').classList.add('show');
+
+  const prompt = `你是专业的医学考试命题专家。请分析以下课件内容，严格完成两个任务。
+
+━━ 任务1：知识提炼 ━━
+提炼核心知识点，结构清晰，包含：概念定义、重要机制、典型表现、关键数据。
+
+━━ 任务2：出20道医学考试单选题 ━━
+【出题要求】
+1. 必须严格按照以下医学考试关键考点维度出题，每个维度至少出题：
+   - 疾病定义/分类/病因（2-3题）
+   - 发病机制/病理生理（2-3题）
+   - 典型症状与体征（2-3题）
+   - 辅助检查与诊断标准（2-3题）
+   - 治疗原则与用药（2-3题）
+   - 临床处理与操作（3-4题）
+   - 并发症识别与处理（2题）
+   - 预防与预后（1-2题）
+2. 20道题题目不能重复，不能有相似题目
+3. 每题4个选项（A/B/C/D），干扰项要有迷惑性
+4. 考查理解和临床应用，而非死记数字
+5. 附简要解析（1-2句话）
+
+必须严格按以下JSON格式输出，不含任何其他内容：
+{
+  "keypoints": ["考点1","考点2","考点3","考点4","考点5"],
+  "notes": "知识提炼内容（用\\n换行）",
+  "quiz": [
+    {"question":"题目","category":"考点类别","options":["A. ","B. ","C. ","D. "],"answer":0,"explanation":"解析"}
+  ]
+}
+
+answer是正确答案索引（0=A,1=B,2=C,3=D）
+keypoints是从课件中提取的5-8个核心考点词组
+
+课件内容：
+${content.substring(0, 9000)}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 4000, messages: [{ role: 'user', content: prompt }] })
+    });
+    if (!res.ok) throw new Error('API 错误 ' + res.status);
+    const data = await res.json();
+    const raw = data.content.map(i=>i.text||'').join('').trim();
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error('返回格式异常，请重试');
+    const parsed = JSON.parse(match[0]);
+
+    quizData = parsed.quiz || [];
+    answered = 0; correct = 0;
+
+    // 渲染知识提炼
+    document.getElementById('notesContent').textContent = parsed.notes || '';
+    const kl = document.getElementById('keypointList');
+    kl.innerHTML = (parsed.keypoints || []).map(k => `<span class="keypoint-tag">📌 ${k}</span>`).join('');
+
+    // 渲染题目
+    renderQuiz(quizData);
+
+    // 渲染答案汇总
+    renderAnswers(quizData);
+
+    document.getElementById('loading').classList.remove('show');
+    document.getElementById('results').classList.add('show');
+    document.getElementById('inputSection').style.display = 'none';
+    window.scrollTo(0,0);
+  } catch(e) {
+    document.getElementById('loading').classList.remove('show');
+    document.getElementById('analyzeBtn').disabled = false;
+    const eb = document.getElementById('errorBox');
+    eb.textContent = '分析失败：' + e.message;
+    eb.classList.add('show');
+  }
+}
+
+function renderQuiz(quiz) {
+  const list = document.getElementById('quizList');
+  list.innerHTML = '';
+  quiz.forEach((q, qi) => {
+    const card = document.createElement('div');
+    card.className = 'quiz-card';
+    card.innerHTML = `
+      <div class="quiz-card-header">
+        <span class="q-num">${qi+1}</span>
+        ${q.category ? `<span class="q-category">${q.category}</span>` : ''}
+        <div class="quiz-q">${q.question}</div>
+      </div>
+      <div class="options" id="opts-${qi}">
+        ${q.options.map((opt,oi) => `<button class="option-btn" onclick="selectAnswer(${qi},${oi})">${opt}</button>`).join('')}
+      </div>
+      <div class="explanation" id="exp-${qi}">💡 ${q.explanation}</div>`;
+    list.appendChild(card);
+  });
+}
+
+function renderAnswers(quiz) {
+  const LETTERS = ['A','B','C','D'];
+  // 速查表
+  document.getElementById('answerGrid').innerHTML = quiz.map((q,i) =>
+    `<div class="answer-item"><b>${i+1}.</b> ${LETTERS[q.answer]}　<span style="font-size:0.78rem;color:var(--ink3)">${q.category||''}</span></div>`
+  ).join('');
+  // 详细解析
+  document.getElementById('answerDetail').innerHTML = quiz.map((q,i) => `
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:5px;padding:1rem 1.25rem;">
+      <div style="font-size:0.88rem;font-weight:600;margin-bottom:0.4rem;color:var(--ink)">
+        <span style="color:var(--accent)">${i+1}.</span> ${q.question}
+      </div>
+      <div style="font-size:0.82rem;color:var(--green);margin-bottom:0.35rem">✓ 正确答案：${LETTERS[q.answer]}. ${q.options[q.answer].replace(/^[A-D]\.\s*/,'')}</div>
+      <div style="font-size:0.82rem;color:var(--ink2)">💡 ${q.explanation}</div>
+    </div>`).join('');
+}
+
+function selectAnswer(qi, selected) {
+  const q = quizData[qi];
+  const opts = document.querySelectorAll(`#opts-${qi} .option-btn`);
+  opts.forEach(b => b.disabled=true);
+  if (selected===q.answer) { opts[selected].classList.add('correct'); correct++; }
+  else { opts[selected].classList.add('wrong'); opts[q.answer].classList.add('show-correct'); }
+  document.getElementById(`exp-${qi}`).classList.add('show');
+  answered++;
+  document.getElementById('progressText').textContent = `已答 ${answered} / ${quizData.length}`;
+  const bar = document.getElementById('scoreBar');
+  bar.style.display = 'flex';
+  document.getElementById('scoreNum').textContent = `${correct}/${answered}`;
+  document.getElementById('scoreDetail').innerHTML = `答对 <b>${correct}</b> 题，答错 <b>${answered-correct}</b> 题<br>剩余 ${quizData.length-answered} 题未作答`;
+}
+
+function switchTab(tab) {
+  const tabs = ['notes','quiz','answers'];
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', tabs[i]===tab));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+}
+
+function copyText(id, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => {
+    btn.textContent='✓ 已复制'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent='复制'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+function copyAnswers(btn) {
+  const LETTERS = ['A','B','C','D'];
+  const text = quizData.map((q,i) => `${i+1}. ${LETTERS[q.answer]}　${q.explanation}`).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent='✓ 已复制'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent='复制答案'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+function resetToInput() {
+  document.getElementById('results').classList.remove('show');
+  document.getElementById('inputSection').style.display='block';
+  document.getElementById('analyzeBtn').disabled=false;
+  document.getElementById('scoreBar').style.display='none';
+}
+
+function clearAll() {
+  removeFile();
+  document.getElementById('textInput').value='';
+  document.getElementById('errorBox').classList.remove('show');
+}
+</script>
+</body>
+</html>
